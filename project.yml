@@ -1,0 +1,38 @@
+name: PhotoCleaner
+options:
+  bundleIdPrefix: com.local
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+
+targets:
+  PhotoCleaner:
+    type: application
+    platform: iOS
+    sources:
+      - path: PhotoCleaner/Sources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.local.photocleaner
+        PRODUCT_NAME: PhotoCleaner
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        INFOPLIST_FILE: PhotoCleaner/Resources/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_STYLE: Automatic
+
+schemes:
+  PhotoCleaner:
+    build:
+      targets:
+        PhotoCleaner: all
+    run:
+      config: Debug
+    archive:
+      config: Release
