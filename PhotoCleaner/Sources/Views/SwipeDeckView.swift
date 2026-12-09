@@ -42,12 +42,12 @@ struct SwipeDeckView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("第 \(session.batchNumber) 组")
                     .font(.headline)
-                Text("本组已处理 \(session.batchIndices.count)/\(CleanerSession.batchSize)")
+                Text("本组已处理 \(session.viewedCount)/\(session.batchCount)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            Text("剩余 \(session.remainingCount) 项")
+            Text("候选池 \(session.remainingCount) 项")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

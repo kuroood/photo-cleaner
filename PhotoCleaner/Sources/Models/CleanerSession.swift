@@ -1,4 +1,3 @@
-import Photos
 import SwiftUI
 
 @MainActor
@@ -16,9 +15,12 @@ final class CleanerSession: ObservableObject {
 
     @Published private(set) var phase: Phase = .loading
     @Published private(set) var items: [MediaItem] = []
-    @Published private(set) var cursor = 0
-    /// 本批次已处理（上滑标记或左滑跳过）的条目下标；回看不重复计数。
-    @Published private(set) var batchIndices: [Int] = []
+    /// 本次会话中尚未被抽到过的候选下标
+    @Published private(set) var pool: [Int] = []
+    /// 当前这一组，随机抽取的下标（最多 10 个）
+    @Published private(set) var batch: [Int] = []
+    /// 当前在 batch 中浏览到的位置
+    @Published private(set) var position = 0
     @Published private(set) var finishedBatches = 0
     @Published private(set) var totalDeleted = 0
     @Published private(set) var isDeleting = false
@@ -29,15 +31,20 @@ final class CleanerSession: ObservableObject {
     // MARK: - 计算属性
 
     var currentItem: MediaItem? {
-        guard cursor >= 0, cursor < items.count else { return nil }
-        return items[cursor]
+        guard batch.indices.contains(position) else { return nil }
+        return items[safe: batch[position]]
     }
 
-    var remainingCount: Int { max(0, items.count - cursor) }
+    var batchItems: [MediaItem] { batch.compactMap { items[safe: $0] } }
+
+    var batchCount: Int { batch.count }
+
+    var viewedCount: Int { min(position, batch.count) }
+
+    /// 还没被抽到过的数量
+    var remainingCount: Int { pool.count }
 
     var batchNumber: Int { finishedBatches + 1 }
-
-    var batchItems: [MediaItem] { batchIndices.compactMap { items[safe: $0] } }
 
     var markedCount: Int { batchItems.filter(\.isMarked).count }
 
@@ -50,47 +57,70 @@ final class CleanerSession: ObservableObject {
         case .authorized, .limited:
             let assets = service.fetchMedia()
             items = assets.map { MediaItem(asset: $0) }
-            cursor = 0
-            batchIndices = []
+            pool = Array(items.indices)
+            batch = []
+            position = 0
             finishedBatches = 0
             totalDeleted = 0
-            phase = items.isEmpty ? .finished : .swiping
+            startNextBatch()
         default:
             phase = .denied
         }
+    }
+
+    /// 从候选池中随机抽取下一组（不放回）
+    private func startNextBatch() {
+        batch = []
+        position = 0
+        guard !pool.isEmpty else {
+            phase = .finished
+            return
+        }
+
+        let take = min(Self.batchSize, pool.count)
+        var picked: [Int] = []
+        picked.reserveCapacity(take)
+        for _ in 0..<take {
+            picked.append(pool.remove(at: Int.random(in: 0..<pool.count)))
+        }
+        batch = picked
+        phase = .swiping
     }
 
     // MARK: - 浏览
 
     /// 上滑：标记删除并前进
     func markCurrent() {
-        guard phase == .swiping, cursor < items.count else { return }
-        items[cursor].isMarked = true
-        registerCurrent()
-        cursor += 1
-        evaluatePhase()
+        guard phase == .swiping, batch.indices.contains(position) else { return }
+        let index = batch[position]
+        items[index].isMarked = true
+        items[index].isProcessed = true
+        position += 1
+        evaluate()
     }
 
     /// 左滑：不删除，直接前进
     func skipCurrent() {
-        guard phase == .swiping, cursor < items.count else { return }
-        registerCurrent()
-        cursor += 1
-        evaluatePhase()
+        guard phase == .swiping, batch.indices.contains(position) else { return }
+        items[batch[position]].isProcessed = true
+        position += 1
+        evaluate()
     }
 
-    /// 右滑：回看本批次上一张（不改变计数）
+    /// 右滑：回看本组上一张
     func goBack() {
-        guard phase == .swiping else { return }
-        guard let target = batchIndices.filter({ $0 < cursor }).last else { return }
-        cursor = target
+        guard phase == .swiping, position > 0 else { return }
+        position -= 1
     }
 
-    /// 本机取不到预览（仅存于 iCloud）：跳过且不计入批次
+    /// 本机取不到预览（仅存于 iCloud）：从本组剔除，并尽量补抽一张
     func skipUnavailableCurrent() {
-        guard phase == .swiping, cursor < items.count else { return }
-        cursor += 1
-        evaluatePhase()
+        guard phase == .swiping, batch.indices.contains(position) else { return }
+        batch.remove(at: position)
+        if !pool.isEmpty {
+            batch.append(pool.remove(at: Int.random(in: 0..<pool.count)))
+        }
+        evaluate()
     }
 
     // MARK: - 批次
@@ -135,25 +165,20 @@ final class CleanerSession: ObservableObject {
         }
     }
 
-    /// 本组不删除（或无标记）直接进入下一组
+    /// 本组结束（删除完成或全部保留），随机抽下一组
     func finishBatch() {
-        batchIndices = []
+        batch = []
+        position = 0
         finishedBatches += 1
-        evaluatePhase()
+        startNextBatch()
     }
 
     // MARK: - 内部
 
-    private func registerCurrent() {
-        guard cursor < items.count, !batchIndices.contains(cursor) else { return }
-        batchIndices.append(cursor)
-        items[cursor].isProcessed = true
-    }
-
-    private func evaluatePhase() {
-        if cursor >= items.count {
-            phase = batchIndices.isEmpty ? .finished : .confirming
-        } else if batchIndices.count >= Self.batchSize {
+    private func evaluate() {
+        if batch.isEmpty {
+            startNextBatch()
+        } else if position >= batch.count {
             phase = .confirming
         } else {
             phase = .swiping

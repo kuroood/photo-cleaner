@@ -12,7 +12,7 @@ struct BatchConfirmView: View {
                 VStack(spacing: 6) {
                     Text("第 \(session.batchNumber) 组已处理完")
                         .font(.title3.weight(.semibold))
-                    Text("共处理 \(session.batchIndices.count) 项，标记删除 \(session.markedCount) 项")
+                    Text("共处理 \(session.batchItems.count) 项，标记删除 \(session.markedCount) 项")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
