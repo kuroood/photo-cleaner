@@ -109,7 +109,9 @@ struct SwipeDeckView: View {
                 guard !isAnimatingOut, !isPinching else { return }
                 if zoomScale > 1.01 {
                     // 放大状态下拖动图片查看细节
-                    panOffset = clampedPan(panBase + value.translation,
+                    let target = CGSize(width: panBase.width + value.translation.width,
+                                        height: panBase.height + value.translation.height)
+                    panOffset = clampedPan(target,
                                            scale: zoomScale,
                                            size: cardSize)
                 } else {
