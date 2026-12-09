@@ -3,7 +3,7 @@ import Photos
 import SwiftUI
 import UIKit
 
-/// 单张照片/视频的详情：照片支持双指与双击放大
+/// 单张照片/视频的详情：照片支持双指与双击放大，整屏居中显示
 struct MediaDetailView: View {
     let itemID: String
 
@@ -17,24 +17,27 @@ struct MediaDetailView: View {
     }
 
     var body: some View {
-        ZStack {
+        ZStack(alignment: .top) {
             Color.black.ignoresSafeArea()
 
             if let item {
-                VStack(spacing: 0) {
-                    topBar(for: item)
+                Group {
                     if item.isVideo {
                         videoContent
                     } else {
                         ZoomablePhotoView(asset: item.asset)
                     }
                 }
+                .ignoresSafeArea()
+
+                topBar(for: item)
             } else {
                 VStack(spacing: 14) {
                     Text("资源不存在")
                         .foregroundStyle(.secondary)
                     Button("关闭") { dismiss() }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .task {
@@ -71,6 +74,11 @@ struct MediaDetailView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
+        .background(
+            LinearGradient(colors: [Color.black.opacity(0.6), Color.clear],
+                           startPoint: .top,
+                           endPoint: .bottom)
+        )
     }
 
     @ViewBuilder
@@ -104,6 +112,8 @@ struct ZoomablePhotoView: UIViewRepresentable {
         scrollView.delegate = context.coordinator
         scrollView.minimumZoomScale = 1
         scrollView.maximumZoomScale = 4
+        // 避免安全区自动内边距导致图片偏移
+        scrollView.contentInsetAdjustmentBehavior = .never
         scrollView.showsVerticalScrollIndicator = false
         scrollView.showsHorizontalScrollIndicator = false
 
@@ -114,10 +124,12 @@ struct ZoomablePhotoView: UIViewRepresentable {
         scrollView.addSubview(imageView)
 
         NSLayoutConstraint.activate([
+            imageView.leadingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.leadingAnchor),
+            imageView.trailingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.trailingAnchor),
+            imageView.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor),
+            imageView.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor),
             imageView.widthAnchor.constraint(equalTo: scrollView.frameLayoutGuide.widthAnchor),
-            imageView.heightAnchor.constraint(equalTo: scrollView.frameLayoutGuide.heightAnchor),
-            imageView.centerXAnchor.constraint(equalTo: scrollView.contentLayoutGuide.centerXAnchor),
-            imageView.centerYAnchor.constraint(equalTo: scrollView.contentLayoutGuide.centerYAnchor)
+            imageView.heightAnchor.constraint(equalTo: scrollView.frameLayoutGuide.heightAnchor)
         ])
 
         let doubleTap = UITapGestureRecognizer(target: context.coordinator,
@@ -139,10 +151,24 @@ struct ZoomablePhotoView: UIViewRepresentable {
 
         func viewForZooming(in scrollView: UIScrollView) -> UIView? { imageView }
 
+        /// 缩放后把内容重新居中
+        func scrollViewDidZoom(_ scrollView: UIScrollView) {
+            let horizontal = max((scrollView.bounds.width - scrollView.contentSize.width) / 2, 0)
+            let vertical = max((scrollView.bounds.height - scrollView.contentSize.height) / 2, 0)
+            scrollView.contentInset = UIEdgeInsets(top: vertical,
+                                                   left: horizontal,
+                                                   bottom: vertical,
+                                                   right: horizontal)
+        }
+
         func load(_ asset: PHAsset) {
             PhotoLibraryService.shared.loadFullImage(for: asset) { [weak self] image in
                 Task { @MainActor in
-                    self?.imageView?.image = image
+                    guard let self, let image else { return }
+                    self.imageView?.image = image
+                    if let scrollView = self.scrollView {
+                        self.scrollViewDidZoom(scrollView)
+                    }
                 }
             }
         }
