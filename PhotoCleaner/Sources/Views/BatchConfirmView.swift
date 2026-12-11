@@ -3,6 +3,7 @@ import SwiftUI
 /// 一组处理完后的删除确认
 struct BatchConfirmView: View {
     @EnvironmentObject private var session: CleanerSession
+    @State private var detailItem: MediaItem?
 
     var body: some View {
         ZStack {
@@ -25,8 +26,23 @@ struct BatchConfirmView: View {
                                 if item.isMarked {
                                     RoundedRectangle(cornerRadius: 8, style: .continuous)
                                         .strokeBorder(.red, lineWidth: 2.5)
+                                        .allowsHitTesting(false)
                                 }
                             }
+                            .overlay(alignment: .topTrailing) {
+                                Button {
+                                    session.toggleMark(itemID: item.id)
+                                } label: {
+                                    Image(systemName: item.isMarked ? "checkmark.circle.fill" : "circle")
+                                        .font(.system(size: 19, weight: .semibold))
+                                        .foregroundStyle(item.isMarked ? Color.red : Color.white)
+                                        .background(Circle().fill(.black.opacity(0.35)))
+                                }
+                                .buttonStyle(.plain)
+                                .padding(4)
+                            }
+                            .contentShape(Rectangle())
+                            .onTapGesture { detailItem = item }
                     }
                 }
                 .frame(maxHeight: 230)
@@ -67,12 +83,16 @@ struct BatchConfirmView: View {
                     }
                 }
 
-                Text("删除后进入「最近删除」，30 天内可恢复")
+                Text("点右上角圆圈勾选/取消，点照片可放大查看\n删除后进入「最近删除」，30 天内可恢复")
                     .font(.caption2)
                     .foregroundStyle(.gray)
+                    .multilineTextAlignment(.center)
             }
             .padding(.vertical, 26)
             .padding(.horizontal, 16)
+        }
+        .fullScreenCover(item: $detailItem) { item in
+            MediaDetailView(itemID: item.id)
         }
     }
 }
